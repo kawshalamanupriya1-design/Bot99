@@ -1,0 +1,16 @@
+{
+  "name": "katana-mini-bot",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": "18.x"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "@whiskeysockets/baileys": "^6.7.8",
+    "pino": "^8.19.0"
+  }
+}
