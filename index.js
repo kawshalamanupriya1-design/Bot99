@@ -13,10 +13,8 @@ app.post('/pair', async (req, res) => {
     let number = req.body.number
     if(!number) return res.json({error: 'Number required'})
 
-    // 1. + ain karanawa
-    number = number.replace('+', '')
-    // 2. space / - ain karanawa. number witharai thiyenne
-    number = number.replace(/[^0-9]/g, '')
+    // + thiyenam thiyenna. nathnam add karanna
+    if(!number.startsWith('+')) number = '+' + number
 
     if(!fs.existsSync('./temp')) fs.mkdirSync('./temp')
     const { state, saveCreds } = await useMultiFileAuthState('./temp')
@@ -24,27 +22,25 @@ app.post('/pair', async (req, res) => {
     const sock = makeWASocket({
         logger: pino({level:'silent'}),
         auth: state,
-        browser:['KATANA-MINI','Chrome','1.0.0'],
-        printQRInTerminal: false
+        browser:['Ubuntu','Chrome','20.0.04']
     })
 
     sock.ev.on('creds.update', saveCreds)
 
     if(!state.creds.registered) {
-        await delay(2000)
+        await delay(3000)
         try {
-            const code = await sock.requestPairingCode(number)
-            const formatted = code.match(/.{1,4}/g).join('-')
-            res.json({ code: formatted })
-            await sock.end()
+            let code = await sock.requestPairingCode(number)
+            code = code?.match(/.{1,4}/g)?.join('-') || code
+            res.json({ code })
         } catch(e) {
             console.log("Pair Error:", e)
             res.json({ error: 'Invalid number. Try again' })
+        } finally {
             await sock.end()
+            setTimeout(() => fs.rmSync('./temp', { recursive: true, force: true }), 2000)
         }
     }
-    await delay(10000)
-    fs.rmSync('./temp', { recursive: true, force: true }) // NO SESSION SAVE
 })
 
 // ========== BOT WITH PLUGINS ==========
