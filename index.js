@@ -22,7 +22,7 @@ app.post('/pair', async (req, res) => {
     const sock = makeWASocket({
         logger: pino({level:'silent'}),
         auth: state,
-        browser:['Ubuntu','Chrome','20.0.04']
+        browser:['Chrome (Linux)','Chrome','20.0.04']
     })
 
     sock.ev.on('creds.update', saveCreds)
