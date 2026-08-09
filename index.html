@@ -1,31 +1,109 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<title>KATANA MINI PAIR</title>
-<style>
-body{background:#000;color:#fff;font-family:Arial;display:flex;justify-content:center;align-items:center;height:100vh}
-.box{background:#111;padding:30px;border-radius:15px;border:1px solid #00ff88;width:90%;max-width:400px;text-align:center}
-input{width:90%;padding:12px;margin:10px;border:none;border-radius:8px;background:#222;color:#fff}
-button{width:100%;padding:12px;border:none;border-radius:8px;background:#00ff88;color:#000;font-weight:bold;cursor:pointer}
-#code{font-size:30px;letter-spacing:5px;color:#00ff88;margin-top:20px}
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KATANA MINI BOT</title>
+    <style>
+        body {
+            background: #0f0f0f;
+            color: white;
+            font-family: Arial;
+            text-align: center;
+            padding: 20px;
+        }
+        .box {
+            background: #1a1a1a;
+            padding: 20px;
+            border-radius: 15px;
+            max-width: 400px;
+            margin: auto;
+            border: 2px solid #25D366;
+        }
+        input {
+            width: 90%;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 8px;
+            border: none;
+            outline: none;
+            font-size: 16px;
+        }
+        button {
+            background: #25D366;
+            color: black;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 95%;
+        }
+        button:hover { background: #1ebe5a; }
+        #qr { 
+            width: 250px; 
+            background: white; 
+            padding: 10px; 
+            border-radius: 10px;
+            margin: 15px auto;
+        }
+        #code {
+            font-size: 24px;
+            letter-spacing: 3px;
+            color: #25D366;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+    </style>
 </head>
 <body>
-<div class="box">
-<h2>👑 KATANA MINI BOT</h2>
-<input type="text" id="num" placeholder="9476XXXXXXX">
-<button onclick="pair()">GET PAIR CODE</button>
-<div id="code"></div>
-<p>WhatsApp > Linked Devices > Link with phone number</p>
-</div>
+    <div class="box">
+        <h2>🔥 KATANA MINI BOT 🔥</h2>
+        
+        <h3>Method 1: Scan QR</h3>
+        <img id="qr" src="" alt="Loading QR...">
+        <p>WhatsApp > Settings > Linked Devices > Link Device</p>
+
+        <hr style="margin:20px 0; border-color:#333">
+
+        <h3>Method 2: Pair Code</h3>
+        <input type="text" id="number" placeholder="+94710189823">
+        <button onclick="getPairCode()">GET PAIR CODE</button>
+        <h1 id="code"></h1>
+        <p id="msg"></p>
+    </div>
+
 <script>
-async function pair(){
-  const n=document.getElementById('num').value
-  document.getElementById('code').innerText='Generating...'
-  const res=await fetch('/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number:n})})
-  const data=await res.json()
-  document.getElementById('code').innerText=data.code||data.error
-}
+    // QR eka harithana update wenawa
+    setInterval(async () => {
+        try {
+            let res = await fetch('/qr')
+            let data = await res.json()
+            if(data.qr) document.getElementById('qr').src = data.qr
+        } catch(e){}
+    }, 3000)
+
+    // Pair code ganna
+    async function getPairCode() {
+        let number = document.getElementById('number').value
+        document.getElementById('msg').innerText = 'Generating...'
+        document.getElementById('code').innerText = ''
+        
+        let res = await fetch('/pair', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({number})
+        })
+        let data = await res.json()
+        
+        if(data.code) {
+            document.getElementById('code').innerText = data.code
+            document.getElementById('msg').innerText = 'Gamanma WhatsApp eke danna. 20s expire'
+        } else {
+            document.getElementById('msg').innerText = data.error
+        }
+    }
 </script>
 </body>
 </html>
