@@ -19,10 +19,11 @@ app.post('/pair', async (req, res) => {
     if(!fs.existsSync('./temp')) fs.mkdirSync('./temp')
     const { state, saveCreds } = await useMultiFileAuthState('./temp')
 
-    const sock = makeWASocket({
-        logger: pino({level:'silent'}),
-        auth: state,
-        browser:['Chrome (Linux)','Chrome','20.0.04']
+    const sock = makeWASocket({ 
+    logger: pino({level:'silent'}), 
+    auth: state, 
+    browser:['Chrome (Linux)','Chrome','20.0.04'],  // <-- MEHEMA
+    printQRInTerminal: false
     })
 
     sock.ev.on('creds.update', saveCreds)
@@ -48,10 +49,10 @@ async function startBot() {
     if(!fs.existsSync('./temp')) fs.mkdirSync('./temp')
     const { state, saveCreds } = await useMultiFileAuthState('./temp')
     const sock = makeWASocket({
-        logger: pino({level:'silent'}),
-        auth: state,
-        browser:['KATANA-MINI','Chrome','1.0.0']
-    })
+    logger: pino({level:'silent'}),
+    auth: state,
+    browser:['Chrome (Linux)','Chrome','20.0.04']  // <-- MEHEMA
+})
 
     sock.ev.on('creds.update', saveCreds)
 
