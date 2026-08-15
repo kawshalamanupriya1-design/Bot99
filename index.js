@@ -9,89 +9,87 @@ const PORT = process.env.PORT || 3000
 app.use(express.json())
 app.use(express.static(__dirname))
 
+let sockGlobal = null
 let qr = null
 
-// ========== QR API ==========
+app.get('/', (req,res) => res.sendFile(__dirname + '/index.html'))
+
+// ========== QR ROUTE ==========
 app.get('/qr', async (req, res) => {
-    if(!fs.existsSync('./temp')) fs.mkdirSync('./temp')
-    const { state, saveCreds } = await useMultiFileAuthState('./temp')
+    try {
+        if(sockGlobal) return res.json({qr: qr}) // already running
 
-    const sock = makeWASocket({
-        logger: pino({level:'silent'}),
-        auth: state,
-        browser:['Chrome (Linux)','Chrome','20.0.04'],
-        printQRInTerminal: false
-    })
+        if(!fs.existsSync('./temp')) fs.mkdirSync('./temp')
+        const { state, saveCreds } = await useMultiFileAuthState('./temp')
 
-    sock.ev.on('creds.update', saveCreds)
+        sockGlobal = makeWASocket({
+            logger: pino({level:'silent'}),
+            auth: state,
+            browser:['Chrome (Linux)','Chrome','20.0.04'],
+            printQRInTerminal: false
+        })
 
-    sock.ev.on('connection.update', async (update) => {
-        const { connection, qr: qrCode } = update
-        if(qrCode) {
-            qr = await QRCode.toDataURL(qrCode)
-        }
-        if(connection === 'open') {
-            qr = null
-            console.log('✅ Bot Connected')
-        }
-        if(connection === 'close') {
-            fs.rmSync('./temp', { recursive: true, force: true })
-        }
-    })
-    res.json({ qr: qr })
+        sockGlobal.ev.on('creds.update', saveCreds)
+        
+        sockGlobal.ev.on('connection.update', async (u) => {
+            const { connection, qr: qrCode, lastDisconnect } = u
+            if(qrCode) {
+                qr = await QRCode.toDataURL(qrCode)
+            }
+            if(connection === 'open') { 
+                qr = null 
+                console.log('✅ LOGGED IN VIA QR')
+            }
+            if(connection === 'close') {
+                qr = null
+                const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut
+                if(shouldReconnect) {
+                    sockGlobal = null
+                    setTimeout(() => app.get('/qr'), 3000)
+                }
+            }
+        })
+        setTimeout(() => res.json({ qr: qr }), 2000)
+    } catch(e) { res.json({error: e.message}) }
 })
 
-// ========== PAIR CODE API ==========
+// ========== PAIR ROUTE ==========
 app.post('/pair', async (req, res) => {
-    let number = req.body.number
-    if(!number) return res.json({error: 'Number required'})
+    try {
+        let number = req.body.number
+        if(!number) return res.json({error: 'Number danna'})
+        if(!number.startsWith('+')) number = '+' + number
 
-    if(!number.startsWith('+')) number = '+' + number
+        if(sockGlobal) await sockGlobal.end() // purana eka close
 
-    if(!fs.existsSync('./temp')) fs.mkdirSync('./temp')
-    const { state, saveCreds } = await useMultiFileAuthState('./temp')
+        if(!fs.existsSync('./temp')) fs.mkdirSync('./temp')
+        const { state, saveCreds } = await useMultiFileAuthState('./temp')
 
-    const sock = makeWASocket({
-        logger: pino({level:'silent'}),
-        auth: state,
-        browser:['Chrome (Linux)','Chrome','20.0.04']
-    })
+        sockGlobal = makeWASocket({
+            logger: pino({level:'silent'}),
+            auth: state,
+            browser:['Chrome (Linux)','Chrome','20.0.04']
+        })
+        sockGlobal.ev.on('creds.update', saveCreds)
 
-    sock.ev.on('creds.update', saveCreds)
+        sockGlobal.ev.on('connection.update', (u) => {
+            if(u.connection === 'open') {
+                console.log('✅ LOGGED IN VIA PAIR')
+            }
+        })
 
-    if(!state.creds.registered) {
-        await delay(3000)
-        try {
-            let code = await sock.requestPairingCode(number)
-            code = code?.match(/.{1,4}/g)?.join('-') || code
+        if(!state.creds.registered) {
+            await delay(2000)
+            let code = await sockGlobal.requestPairingCode(number)
+            code = code?.match(/.{1,4}/g)?.join('-')
             res.json({ code })
-        } catch(e) {
-            console.log("Pair Error:", e)
-            res.json({ error: 'Invalid number. Try again' })
-        } finally {
-            await sock.end()
-            setTimeout(() => fs.rmSync('./temp', { recursive: true, force: true }), 2000)
+        } else { 
+            res.json({error: 'Already connected'}) 
         }
+    } catch(e) { 
+        console.log(e)
+        res.json({error: 'Error. Number check karanna +94xxx'}) 
     }
 })
 
-// ========== BOT ==========
-async function startBot() {
-    if(!fs.existsSync('./temp')) fs.mkdirSync('./temp')
-    const { state, saveCreds } = await useMultiFileAuthState('./temp')
-    const sock = makeWASocket({
-        logger: pino({level:'silent'}),
-        auth: state,
-        browser:['Chrome (Linux)','Chrome','20.0.04']
-    })
-    sock.ev.on('creds.update', saveCreds)
-    sock.ev.on('connection.update', (update) => {
-        const { connection } = update
-        if(connection === 'open') console.log('✅ Bot Connected')
-        if(connection === 'close') fs.rmSync('./temp', { recursive: true, force: true })
-    })
-    console.log('Bot Starting...')
-}
-setTimeout(startBot, 5000)
-
-app.listen(PORT, () => console.log(`Web: http://0.0.0.0:${PORT}`))
+app.listen(PORT, () => console.log(`Server running ${PORT}`))
