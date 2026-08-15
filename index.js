@@ -1,95 +1,38 @@
-const express = require('express')
-const QRCode = require('qrcode')
-const { default: makeWASocket, useMultiFileAuthState, delay, DisconnectReason } = require('@whiskeysockets/baileys')
-const pino = require('pino')
-const fs = require('fs')
-const app = express()
-const PORT = process.env.PORT || 3000
+import express from "express";
+import bodyParser from "body-parser";
+import { fileURLToPath } from "url";
+import path from "path";
 
-app.use(express.json())
-app.use(express.static(__dirname))
+import pairRouter from "./pair.js";
+import qrRouter from "./qr.js";
 
-let sockGlobal = null
-let qr = null
+const app = express();
 
-app.get('/', (req,res) => res.sendFile(__dirname + '/index.html'))
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
-// ========== QR ROUTE ==========
-app.get('/qr', async (req, res) => {
-    try {
-        if(sockGlobal) return res.json({qr: qr}) // already running
+const PORT = process.env.PORT || 8000;
 
-        if(!fs.existsSync('./temp')) fs.mkdirSync('./temp')
-        const { state, saveCreds } = await useMultiFileAuthState('./temp')
+// Baileys wala event limit wadi karanna
+import("events").then((events) => {
+    events.EventEmitter.defaultMaxListeners = 500;
+});
 
-        sockGlobal = makeWASocket({
-            logger: pino({level:'silent'}),
-            auth: state,
-            browser:['Chrome (Linux)','Chrome','20.0.04'],
-            printQRInTerminal: false
-        })
+app.use(bodyParser.json());
+app.use(bodyParser.urlencoded({ extended: true }));
+app.use(express.static(__dirname));
 
-        sockGlobal.ev.on('creds.update', saveCreds)
-        
-        sockGlobal.ev.on('connection.update', async (u) => {
-            const { connection, qr: qrCode, lastDisconnect } = u
-            if(qrCode) {
-                qr = await QRCode.toDataURL(qrCode)
-            }
-            if(connection === 'open') { 
-                qr = null 
-                console.log('✅ LOGGED IN VIA QR')
-            }
-            if(connection === 'close') {
-                qr = null
-                const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut
-                if(shouldReconnect) {
-                    sockGlobal = null
-                    setTimeout(() => app.get('/qr'), 3000)
-                }
-            }
-        })
-        setTimeout(() => res.json({ qr: qr }), 2000)
-    } catch(e) { res.json({error: e.message}) }
-})
+// Home page
+app.get("/", (req, res) => {
+    res.sendFile(path.join(__dirname, "index.html"));
+});
 
-// ========== PAIR ROUTE ==========
-app.post('/pair', async (req, res) => {
-    try {
-        let number = req.body.number
-        if(!number) return res.json({error: 'Number danna'})
-        if(!number.startsWith('+')) number = '+' + number
+// Routes
+app.use("/pair", pairRouter);
+app.use("/qr", qrRouter);
 
-        if(sockGlobal) await sockGlobal.end() // purana eka close
+app.listen(PORT, () => {
+    console.log(`✅ Server running on http://localhost:${PORT}`);
+});
 
-        if(!fs.existsSync('./temp')) fs.mkdirSync('./temp')
-        const { state, saveCreds } = await useMultiFileAuthState('./temp')
-
-        sockGlobal = makeWASocket({
-            logger: pino({level:'silent'}),
-            auth: state,
-            browser:['Chrome (Linux)','Chrome','20.0.04']
-        })
-        sockGlobal.ev.on('creds.update', saveCreds)
-
-        sockGlobal.ev.on('connection.update', (u) => {
-            if(u.connection === 'open') {
-                console.log('✅ LOGGED IN VIA PAIR')
-            }
-        })
-
-        if(!state.creds.registered) {
-            await delay(2000)
-            let code = await sockGlobal.requestPairingCode(number)
-            code = code?.match(/.{1,4}/g)?.join('-')
-            res.json({ code })
-        } else { 
-            res.json({error: 'Already connected'}) 
-        }
-    } catch(e) { 
-        console.log(e)
-        res.json({error: 'Error. Number check karanna +94xxx'}) 
-    }
-})
-
-app.listen(PORT, () => console.log(`Server running ${PORT}`))
+export default app;
